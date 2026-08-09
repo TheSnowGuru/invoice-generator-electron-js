@@ -948,6 +948,15 @@ table.data tr:hover td {
   font-size: 13px;
 }
 
+.field-has-error label.label-error,
+label.label-error {
+  color: var(--danger);
+}
+
+.field-has-error select {
+  box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.35);
+}
+
 .client-field-row {
   display: flex;
   gap: 8px;
