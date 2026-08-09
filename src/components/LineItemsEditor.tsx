@@ -66,13 +66,14 @@ export default function LineItemsEditor({
               />
             </div>
             <div className="field">
-              <label>Unit</label>
+              <label>Price</label>
               <input
                 type="number"
                 min={0}
                 step={0.01}
                 value={item.unitPrice}
                 onChange={(e) => update(item.id, { unitPrice: Number(e.target.value) })}
+                title="Per-item price (multiplied by quantity)"
               />
             </div>
             {!vatDisabled && (

@@ -1,7 +1,7 @@
 import PDFDocument from 'pdfkit';
 import fs from 'fs';
 import type { Client, CompanySettings, Invoice, Offer, LineItem, Payment } from './types';
-import { calcTotals, formatDateUk, formatGbp, formatMoney, invoiceTotals, calcLineNet, calcLineVat, round2 } from './types';
+import { calcTotals, formatDateUk, formatGbp, formatMoney, invoiceTotals, calcLineNet, calcLineVat, round2, companyBankDetailLines, hasCompanyBankDetails } from './types';
 import type { CurrencyCode } from './types';
 
 export type InvoiceDocKind = 'invoice' | 'proforma' | 'receipt' | 'reminder';
@@ -183,7 +183,7 @@ function drawItemsTable(
   doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(8);
   doc.text('DESCRIPTION', cols.desc + 8, y + 7, { width: usable * 0.45 });
   doc.text('QTY', cols.qty, y + 7, { width: usable * 0.1, align: 'right' });
-  doc.text('UNIT', cols.price, y + 7, { width: usable * 0.12, align: 'right' });
+  doc.text('PRICE', cols.price, y + 7, { width: usable * 0.12, align: 'right' });
   doc.text('VAT', cols.vat, y + 7, { width: usable * 0.12, align: 'right' });
   doc.text('TOTAL', cols.total, y + 7, { width: usable * 0.14, align: 'right' });
 
@@ -301,27 +301,15 @@ function drawBankAndNotes(
       .text(notes, margin, y + 14, { width: showBank ? 250 : pageWidth - margin * 2 });
   }
 
-  if (showBank) {
-    const bankLines = [
-      company.bankName && `Bank: ${company.bankName}`,
-      company.bankBranch && `Branch: ${company.bankBranch}`,
-      company.bankAccountName && `Account: ${company.bankAccountName}`,
-      company.bankSortCode && `Sort Code: ${company.bankSortCode}`,
-      company.bankAccountNumber && `Account No: ${company.bankAccountNumber}`,
-      company.bankRouting && `Routing: ${company.bankRouting}`,
-      company.bankIban && `IBAN: ${company.bankIban}`,
-      company.bankBic && `BIC: ${company.bankBic}`,
-    ].filter(Boolean) as string[];
-
-    if (bankLines.length) {
-      const bx = pageWidth - margin - 220;
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(accent).text('PAYMENT DETAILS', bx, y);
-      doc
-        .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#334155')
-        .text(bankLines.join('\n'), bx, y + 14, { width: 220 });
-    }
+  if (showBank && hasCompanyBankDetails(company)) {
+    const bankLines = companyBankDetailLines(company);
+    const bx = pageWidth - margin - 220;
+    doc.font('Helvetica-Bold').fontSize(9).fillColor(accent).text('PAYMENT DETAILS', bx, y);
+    doc
+      .font('Helvetica')
+      .fontSize(9)
+      .fillColor('#334155')
+      .text(bankLines.join('\n'), bx, y + 14, { width: 220 });
   }
 
   const footerY = doc.page.height - 40;

@@ -1,39 +1,46 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { hashPassword, updatePasswordHash, verifyLoginPassword } from '../_lib/password.js';
 import { COOKIE_NAME, verifySessionToken } from '../_lib/session.js';
 import { getCookie, jsonResponse, readJsonBody } from '../_lib/http.js';
 
-export default async function handler(request: Request): Promise<Response> {
-  if (request.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, { status: 405, headers: { Allow: 'POST' } });
+export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
+  if (req.method !== 'POST') {
+    jsonResponse(res, 405, { error: 'Method not allowed' }, { Allow: 'POST' });
+    return;
   }
 
-  const token = getCookie(request, COOKIE_NAME);
+  const token = getCookie(req, COOKIE_NAME);
   if (!verifySessionToken(token)) {
-    return jsonResponse({ error: 'Unauthorized' }, { status: 401 });
+    jsonResponse(res, 401, { error: 'Unauthorized' });
+    return;
   }
 
-  const { currentPassword, newPassword } = await readJsonBody<{
+  const { currentPassword, newPassword } = readJsonBody<{
     currentPassword?: string;
     newPassword?: string;
-  }>(request);
+  }>(req);
 
   if (!currentPassword || !newPassword || typeof newPassword !== 'string') {
-    return jsonResponse({ error: 'Current and new password are required' }, { status: 400 });
+    jsonResponse(res, 400, { error: 'Current and new password are required' });
+    return;
   }
   if (newPassword.length < 6) {
-    return jsonResponse({ error: 'New password must be at least 6 characters' }, { status: 400 });
+    jsonResponse(res, 400, { error: 'New password must be at least 6 characters' });
+    return;
   }
 
   const verified = await verifyLoginPassword(currentPassword);
   if (!verified.ok) {
-    return jsonResponse({ error: 'Current password is incorrect', code: 'WRONG_PASSWORD' }, { status: 401 });
+    jsonResponse(res, 401, { error: 'Current password is incorrect', code: 'WRONG_PASSWORD' });
+    return;
   }
 
   const nextHash = await hashPassword(newPassword);
   const updated = await updatePasswordHash(nextHash);
   if (!updated.ok) {
-    return jsonResponse({ error: updated.error }, { status: 503 });
+    jsonResponse(res, 503, { error: updated.error });
+    return;
   }
 
-  return jsonResponse({ ok: true });
+  jsonResponse(res, 200, { ok: true });
 }

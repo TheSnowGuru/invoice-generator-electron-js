@@ -1,8 +1,64 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt);
 const KV_KEY = 'auth:password_hash';
+const KV_TIMEOUT_MS = 2500;
+
+function kvRestConfig(): { baseUrl: string; token: string } | null {
+  const baseUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!baseUrl || !token) return null;
+  return { baseUrl: baseUrl.replace(/\/$/, ''), token };
+}
+
+function hasKvEnv(): boolean {
+  return kvRestConfig() !== null;
+}
+
+async function kvRest<T>(path: string, init?: RequestInit): Promise<T | null> {
+  const cfg = kvRestConfig();
+  if (!cfg) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), KV_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${cfg.baseUrl}${path}`, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      console.error('KV HTTP', res.status, path);
+      return null;
+    }
+    return (await res.json()) as T;
+  } catch (e) {
+    console.error('KV request failed', e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function kvGet(): Promise<string | null> {
+  const data = await kvRest<{ result?: string | null }>(
+    `/get/${encodeURIComponent(KV_KEY)}`
+  );
+  return data?.result ?? null;
+}
+
+async function kvSet(hash: string): Promise<boolean> {
+  const data = await kvRest<{ result?: string }>('/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(['SET', KV_KEY, hash]),
+  });
+  return data?.result === 'OK';
+}
 
 export async function hashPassword(password: string, salt?: Buffer): Promise<string> {
   const s = salt ?? randomBytes(16);
@@ -18,36 +74,6 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const derived = (await scryptAsync(password, salt, 64)) as Buffer;
   if (derived.length !== expected.length) return false;
   return timingSafeEqual(derived, expected);
-}
-
-function hasKvEnv(): boolean {
-  return Boolean(
-    (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) ||
-      (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN)
-  );
-}
-
-async function kvGet(): Promise<string | null> {
-  if (!hasKvEnv()) return null;
-  try {
-    const { kv } = await import('@vercel/kv');
-    return (await kv.get<string>(KV_KEY)) ?? null;
-  } catch (e) {
-    console.error('KV read failed', e);
-    return null;
-  }
-}
-
-async function kvSet(hash: string): Promise<boolean> {
-  if (!hasKvEnv()) return false;
-  try {
-    const { kv } = await import('@vercel/kv');
-    await kv.set(KV_KEY, hash);
-    return true;
-  } catch (e) {
-    console.error('KV write failed', e);
-    return false;
-  }
 }
 
 let envPasswordHash: string | null = null;
@@ -77,7 +103,7 @@ export function getAuthConfigStatus(): {
       'Add SESSION_SECRET (random string, at least 16 characters) in Vercel, then redeploy.';
   } else if (kvLinked) {
     hint =
-      'KV is linked: login uses the password hash in KV if present, otherwise ACCESS_PASSWORD.';
+      'KV is linked: login tries ACCESS_PASSWORD first, then the hash stored in KV.';
   } else {
     hint = 'Using ACCESS_PASSWORD from environment variables.';
   }
@@ -99,11 +125,7 @@ async function envFallbackHash(): Promise<string | null> {
   const plain = process.env.ACCESS_PASSWORD;
   const secret = process.env.SESSION_SECRET;
   if (!plain || !secret || secret.length < 16) return null;
-  const salt = (await import('node:crypto'))
-    .createHash('sha256')
-    .update(secret)
-    .digest()
-    .subarray(0, 16);
+  const salt = createHash('sha256').update(secret).digest().subarray(0, 16);
   envPasswordHash = await hashPassword(plain, salt);
   return envPasswordHash;
 }
@@ -120,14 +142,14 @@ export async function verifyLoginPassword(password: string): Promise<{
   reason?: 'wrong_password' | 'kv_mismatch';
   passwordSource?: 'kv' | 'env' | 'both';
 }> {
-  const kvHash = await kvGet();
   const envHash = await envFallbackHash();
-
-  if (kvHash && (await verifyPassword(password, kvHash))) {
-    return { ok: true, passwordSource: envHash ? 'both' : 'kv' };
-  }
   if (envHash && (await verifyPassword(password, envHash))) {
     return { ok: true, passwordSource: 'env' };
+  }
+
+  const kvHash = await kvGet();
+  if (kvHash && (await verifyPassword(password, kvHash))) {
+    return { ok: true, passwordSource: envHash ? 'both' : 'kv' };
   }
   if (kvHash && envHash) {
     return { ok: false, reason: 'kv_mismatch' };
@@ -141,7 +163,7 @@ export async function updatePasswordHash(newHash: string): Promise<{ ok: boolean
     return {
       ok: false,
       error:
-        'Password storage is not configured. Link a Vercel KV database to this project (Storage → KV).',
+        'Password storage is not configured. Link a Vercel KV / Upstash Redis database to this project.',
     };
   }
   return { ok: true };

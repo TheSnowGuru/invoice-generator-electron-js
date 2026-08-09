@@ -95,7 +95,11 @@ export class DataStore {
 
   saveCompany(company: CompanySettings): CompanySettings {
     this.data.company = { ...company };
-    this.persist();
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer);
+      this.writeTimer = null;
+    }
+    this.write();
     return this.getCompany();
   }
 

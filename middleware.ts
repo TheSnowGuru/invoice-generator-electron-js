@@ -18,7 +18,7 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image).*)'],
+  matcher: ['/((?!api(?:/|$)|_next/static|_next/image).*)'],
 };
 
 export default async function middleware(request: Request) {

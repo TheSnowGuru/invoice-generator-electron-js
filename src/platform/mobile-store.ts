@@ -95,7 +95,11 @@ export class MobileDataStore {
 
   saveCompany(company: CompanySettings): CompanySettings {
     this.data.company = { ...company };
-    this.persist();
+    if (this.writeTimer) {
+      clearTimeout(this.writeTimer);
+      this.writeTimer = null;
+    }
+    void this.persistFn(structuredClone(this.data));
     return this.getCompany();
   }
 

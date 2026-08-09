@@ -1,5 +1,6 @@
-import { Suspense, lazy, useEffect } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { AppSidebar, readSidebarCollapsed, writeSidebarCollapsed } from './components/AppSidebar';
 import { useAppStore } from './store';
 
 // Route-level code splitting: each page (and its dependencies, e.g. the
@@ -45,6 +46,11 @@ export default function App() {
   const toast = useAppStore((s) => s.toast);
   const company = useAppStore((s) => s.company);
   const location = useLocation();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+
+  useEffect(() => {
+    writeSidebarCollapsed(sidebarCollapsed);
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     load();
@@ -78,39 +84,12 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">MF</div>
-          <h1>MyFinance</h1>
-          <p>{company.name || 'Offline · UK'}</p>
-        </div>
-        <nav className="nav">
-          <NavLink to="/" end>
-            <span className="nav-icon">▣</span> Dashboard
-          </NavLink>
-          <NavLink to="/invoices">
-            <span className="nav-icon">▤</span> Invoices
-          </NavLink>
-          <NavLink to="/offers">
-            <span className="nav-icon">◈</span> Offers
-          </NavLink>
-          <NavLink to="/clients">
-            <span className="nav-icon">◎</span> Clients
-          </NavLink>
-          <NavLink to="/reports">
-            <span className="nav-icon">▥</span> Reports
-          </NavLink>
-          <NavLink to="/settings">
-            <span className="nav-icon">⚙</span> Settings
-          </NavLink>
-        </nav>
-        <div className="sidebar-footer">
-          Data stored locally as JSON
-          <br />
-          PDFs → Documents/MyFinance
-        </div>
-      </aside>
+    <div className={`app-shell${sidebarCollapsed ? ' app-shell--sidebar-collapsed' : ''}`}>
+      <AppSidebar
+        collapsed={sidebarCollapsed}
+        onToggleCollapsed={() => setSidebarCollapsed((c) => !c)}
+        companyName={company.name || ''}
+      />
 
       <div className="main">
         <header className="topbar">

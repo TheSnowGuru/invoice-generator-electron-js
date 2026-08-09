@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { Client, CompanySettings, Invoice, Offer } from '../types';
-import { calcTotals, formatDateUk, formatMoney, invoiceTotals } from '../types';
+import { calcTotals, formatDateUk, formatMoney, invoiceTotals, companyBankDetailLines, hasCompanyBankDetails } from '../types';
 
 type InvoiceDocKind = 'invoice' | 'proforma' | 'receipt' | 'reminder';
 
@@ -98,22 +98,11 @@ export async function buildInvoicePdf(
   y -= 16;
   page.drawText(`Total: ${formatMoney(displayTotal, cur)}`, { x: 400, y, size: 12, font: bold });
 
-  if (kind !== 'receipt' && company.bankAccountNumber) {
+  if (kind !== 'receipt' && hasCompanyBankDetails(company)) {
     y -= 40;
     page.drawText('Payment details', { x: margin, y, size: 10, font: bold });
     y -= 14;
-    const bank = [
-      company.bankName && `Bank: ${company.bankName}`,
-      company.bankBranch && `Branch: ${company.bankBranch}`,
-      company.bankAccountName && `Account: ${company.bankAccountName}`,
-      company.bankSortCode && `Sort: ${company.bankSortCode}`,
-      company.bankAccountNumber && `Account No: ${company.bankAccountNumber}`,
-      company.bankRouting && `Routing: ${company.bankRouting}`,
-      company.bankIban && `IBAN: ${company.bankIban}`,
-      company.bankBic && `BIC: ${company.bankBic}`,
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const bank = companyBankDetailLines(company).join('\n');
     page.drawText(bank, { x: margin, y, size: 8, font, lineHeight: 10 });
   }
 

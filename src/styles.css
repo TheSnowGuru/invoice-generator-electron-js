@@ -101,29 +101,80 @@ a {
 }
 
 .app-shell {
+  --sidebar-width: 240px;
   display: grid;
-  grid-template-columns: 240px 1fr;
+  grid-template-columns: var(--sidebar-width) 1fr;
   height: 100%;
+  transition: grid-template-columns 0.22s ease;
+}
+
+.app-shell--sidebar-collapsed {
+  --sidebar-width: 72px;
 }
 
 .sidebar {
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
-  padding: 52px 16px 20px;
+  padding: 52px 12px 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   -webkit-app-region: drag;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 12px;
+  -webkit-app-region: no-drag;
+}
+
+.sidebar--collapsed .sidebar-top {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 16px;
 }
 
 .brand {
-  padding: 8px 12px 20px;
-  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  padding: 4px 4px 8px;
+}
+
+.sidebar--collapsed .brand {
+  flex: none;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  width: 100%;
+  align-items: center;
+}
+
+.brand-text {
+  min-width: 0;
+  overflow: hidden;
+  transition: opacity 0.18s ease, max-width 0.22s ease;
+  max-width: 160px;
+}
+
+.sidebar--collapsed .brand-text {
+  opacity: 0;
+  max-width: 0;
+  pointer-events: none;
 }
 
 .brand-mark {
   width: 36px;
   height: 36px;
+  flex-shrink: 0;
   border-radius: 10px;
   background: linear-gradient(135deg, var(--accent), #818cf8);
   display: grid;
@@ -131,19 +182,50 @@ a {
   font-weight: 700;
   font-size: 14px;
   color: #0b1220;
-  margin-bottom: 12px;
 }
 
 .brand h1 {
   margin: 0;
   font-size: 16px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand p {
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-toggle {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--nav-hover);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.sidebar-toggle:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.sidebar--collapsed .sidebar-toggle {
+  width: 40px;
+  height: 40px;
 }
 
 .nav {
@@ -160,7 +242,27 @@ a {
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, padding 0.22s ease;
+}
+
+.sidebar--collapsed .nav a {
+  justify-content: center;
+  padding: 10px;
+  gap: 0;
+}
+
+.nav-label {
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.15s ease, max-width 0.22s ease;
+  max-width: 140px;
+}
+
+.sidebar--collapsed .nav-label {
+  opacity: 0;
+  max-width: 0;
+  position: absolute;
+  pointer-events: none;
 }
 
 .nav a:hover {
@@ -175,18 +277,40 @@ a {
 }
 
 .nav-icon {
-  width: 18px;
-  text-align: center;
-  opacity: 0.85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  opacity: 0.9;
 }
 
 .sidebar-footer {
   margin-top: auto;
-  padding: 12px;
+  padding: 12px 8px;
   border-top: 1px solid var(--border);
   font-size: 11px;
   color: var(--text-dim);
   -webkit-app-region: no-drag;
+  overflow: hidden;
+}
+
+.sidebar-footer-text {
+  display: block;
+  line-height: 1.45;
+  transition: opacity 0.18s ease;
+}
+
+.sidebar--collapsed .sidebar-footer {
+  padding: 8px 4px;
+  border-top-color: transparent;
+}
+
+.sidebar--collapsed .sidebar-footer-text {
+  opacity: 0;
+  height: 0;
+  overflow: hidden;
 }
 
 .main {
@@ -1077,6 +1201,14 @@ table.data tr:hover td {
   display: flex;
   justify-content: space-between;
   font-weight: 700;
+}
+
+.dp-footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 28px 0;
+  font-size: 11px;
 }
 
 .dp-footer-grid {

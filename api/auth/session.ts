@@ -1,13 +1,16 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { COOKIE_NAME, verifySessionToken } from '../_lib/session.js';
 import { getCookie, jsonResponse } from '../_lib/http.js';
 
-export default function handler(request: Request): Response {
-  if (request.method !== 'GET') {
-    return jsonResponse({ error: 'Method not allowed' }, { status: 405, headers: { Allow: 'GET' } });
+export default function handler(req: VercelRequest, res: VercelResponse): void {
+  if (req.method !== 'GET') {
+    jsonResponse(res, 405, { error: 'Method not allowed' }, { Allow: 'GET' });
+    return;
   }
-  const token = getCookie(request, COOKIE_NAME);
+  const token = getCookie(req, COOKIE_NAME);
   if (!verifySessionToken(token)) {
-    return jsonResponse({ authenticated: false }, { status: 401 });
+    jsonResponse(res, 401, { authenticated: false });
+    return;
   }
-  return jsonResponse({ authenticated: true });
+  jsonResponse(res, 200, { authenticated: true });
 }

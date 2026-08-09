@@ -224,8 +224,8 @@
             data = JSON.parse(text);
           } catch {
             errorEl.textContent =
-              (text.includes('FUNCTION_INVOCATION_FAILED')
-                ? 'Server function crashed. Set SESSION_SECRET (16+ chars) and ACCESS_PASSWORD in Vercel, redeploy.'
+              (text.includes('FUNCTION_INVOCATION_FAILED') || text.includes('FUNCTION_INVOCATION_TIMEOUT')
+                ? 'Server auth timed out or crashed. Ensure ACCESS_PASSWORD and SESSION_SECRET (16+ chars) are set in Vercel, redeploy, then try again.'
                 : text.slice(0, 300)) +
               '\nHTTP ' +
               res.status;

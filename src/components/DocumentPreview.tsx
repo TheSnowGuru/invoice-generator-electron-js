@@ -8,6 +8,8 @@ import {
   formatDateUk,
   formatGbp,
   formatMoney,
+  hasCompanyBankDetails,
+  companyBankDetailLines,
   invoiceTotals,
   paidAmount,
   round2,
@@ -27,14 +29,22 @@ function addr(c: {
   return [c.addressLine1, c.addressLine2, c.city, c.postcode, c.country].filter(Boolean);
 }
 
-function ItemsTable({ items, accent }: { items: LineItem[]; accent: string }) {
+function ItemsTable({
+  items,
+  accent,
+  currency = 'GBP',
+}: {
+  items: LineItem[];
+  accent: string;
+  currency?: CurrencyCode;
+}) {
   return (
     <table className="dp-table">
       <thead>
         <tr style={{ background: accent }}>
           <th>Description</th>
           <th>Qty</th>
-          <th>Unit</th>
+          <th>Price</th>
           <th>VAT</th>
           <th>Total</th>
         </tr>
@@ -46,9 +56,9 @@ function ItemsTable({ items, accent }: { items: LineItem[]; accent: string }) {
             <tr key={item.id}>
               <td>{item.description || '—'}</td>
               <td>{item.quantity}</td>
-              <td>{formatGbp(item.unitPrice)}</td>
+              <td>{formatMoney(item.unitPrice, currency)}</td>
               <td>{Number((item.vatRate * 100).toFixed(2))}%</td>
-              <td>{formatGbp(gross)}</td>
+              <td>{formatMoney(gross, currency)}</td>
             </tr>
           );
         })}
@@ -102,16 +112,7 @@ function TotalsBlock({
 }
 
 function BankBlock({ company, accent }: { company: CompanySettings; accent: string }) {
-  const lines = [
-    company.bankName && `Bank: ${company.bankName}`,
-    company.bankBranch && `Branch: ${company.bankBranch}`,
-    company.bankAccountName && `Account: ${company.bankAccountName}`,
-    company.bankSortCode && `Sort Code: ${company.bankSortCode}`,
-    company.bankAccountNumber && `Account No: ${company.bankAccountNumber}`,
-    company.bankRouting && `Routing: ${company.bankRouting}`,
-    company.bankIban && `IBAN: ${company.bankIban}`,
-    company.bankBic && `BIC: ${company.bankBic}`,
-  ].filter(Boolean) as string[];
+  const lines = companyBankDetailLines(company);
   if (!lines.length) return null;
   return (
     <div className="dp-bank">
@@ -271,7 +272,7 @@ export function InvoiceDocumentPreview({
         </div>
       </div>
 
-      <ItemsTable items={invoice.items} accent={accent} />
+      <ItemsTable items={invoice.items} accent={accent} currency={invoice.currency} />
       <TotalsBlock
         items={invoice.items}
         accent={accent}
@@ -280,7 +281,7 @@ export function InvoiceDocumentPreview({
         extras={extras}
       />
 
-      <div className="dp-footer-grid">
+      <div className="dp-footer-stack">
         {notes && (
           <div>
             <div className="dp-label" style={{ color: accent }}>
@@ -289,7 +290,9 @@ export function InvoiceDocumentPreview({
             <div className="dp-muted dp-pre">{notes}</div>
           </div>
         )}
-        {kind !== 'receipt' && <BankBlock company={company} accent={accent} />}
+        {kind !== 'receipt' && hasCompanyBankDetails(company) && (
+          <BankBlock company={company} accent={accent} />
+        )}
       </div>
 
       <div className="dp-legal">
@@ -498,7 +501,7 @@ export function OfferDocumentPreview({
         </div>
       </div>
 
-      <ItemsTable items={offer.items} accent={accent} />
+      <ItemsTable items={offer.items} accent={accent} currency={offer.currency} />
       <TotalsBlock items={offer.items} accent={accent} currency={offer.currency} />
 
       <div className="dp-footer-grid">

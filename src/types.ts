@@ -140,6 +140,24 @@ export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+/** Payment / bank lines for invoices (any filled field counts). */
+export function companyBankDetailLines(company: CompanySettings): string[] {
+  return [
+    company.bankName && `Bank: ${company.bankName}`,
+    company.bankBranch && `Branch: ${company.bankBranch}`,
+    company.bankAccountName && `Account name: ${company.bankAccountName}`,
+    company.bankSortCode && `Sort code: ${company.bankSortCode}`,
+    company.bankAccountNumber && `Account no: ${company.bankAccountNumber}`,
+    company.bankRouting && `Routing: ${company.bankRouting}`,
+    company.bankIban && `IBAN: ${company.bankIban}`,
+    company.bankBic && `BIC: ${company.bankBic}`,
+  ].filter(Boolean) as string[];
+}
+
+export function hasCompanyBankDetails(company: CompanySettings): boolean {
+  return companyBankDetailLines(company).length > 0;
+}
+
 export function calcLineNet(item: LineItem): number {
   return round2(item.quantity * item.unitPrice);
 }
