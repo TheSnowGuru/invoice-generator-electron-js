@@ -6,25 +6,7 @@ import type { Client, Invoice, Offer } from '../types';
 import { calcTotals, formatDateUk, formatGbp, newId, paidAmount } from '../types';
 import { newInvoiceDraft, newOfferDraft } from '../lib/documents';
 
-function blankClient(): Client {
-  const now = new Date().toISOString();
-  return {
-    id: newId(),
-    name: '',
-    contactName: '',
-    email: '',
-    phone: '',
-    addressLine1: '',
-    addressLine2: '',
-    city: 'London',
-    postcode: '',
-    country: 'United Kingdom',
-    vatNumber: '',
-    notes: '',
-    createdAt: now,
-    updatedAt: now,
-  };
-}
+import { blankClient } from '../lib/clients';
 
 export default function ClientsPage() {
   const clients = useAppStore((s) => s.clients);

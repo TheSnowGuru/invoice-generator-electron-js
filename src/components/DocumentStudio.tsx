@@ -21,6 +21,11 @@ import {
   isSameCountry,
   resolveVatRate,
 } from '../types';
+import { ClientQuickAddModal } from './ClientQuickAddModal';
+import {
+  validateInvoiceDraft,
+  validateOfferDraft,
+} from '../lib/studio-validation';
 import type { CurrencyCode, VatMode } from '../types';
 
 export type StudioSession =
@@ -81,6 +86,8 @@ export default function DocumentStudio({ session, onClose }: Props) {
   const [offerStyle, setOfferStyle] = useState<OfferDocStyle>(
     session.kind === 'offer' ? session.style : 'pricing'
   );
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [clientModalOpen, setClientModalOpen] = useState(false);
 
   const client: Client | undefined = useMemo(() => {
     const id = invoiceDraft?.clientId || offerDraft?.clientId;
@@ -184,11 +191,40 @@ export default function DocumentStudio({ session, onClose }: Props) {
     };
   }, [session.kind, invoiceDraft, offerDraft, docKind, offerStyle, client, company.name, title]);
 
-  const saveDraft = async () => {
-    if (!client) {
-      setToast('Select a client first');
-      return;
+  const runValidation = (forGenerate: boolean): boolean => {
+    const validation =
+      session.kind === 'invoice'
+        ? validateInvoiceDraft(client, invoiceDraft)
+        : validateOfferDraft(client, offerDraft);
+
+    if (validation.messages.length === 0) {
+      setValidationErrors([]);
+      return true;
     }
+
+    setValidationErrors(validation.messages);
+    if (validation.needsClient) {
+      setClientModalOpen(true);
+    }
+    const lead = forGenerate
+      ? 'Cannot generate PDF yet:'
+      : 'Cannot save yet:';
+    setToast(`${lead} ${validation.messages[0]}`);
+    return false;
+  };
+
+  const onClientSaved = (saved: Client) => {
+    setClientModalOpen(false);
+    setValidationErrors([]);
+    if (session.kind === 'invoice') {
+      selectInvoiceClient(saved.id);
+    } else {
+      selectOfferClient(saved.id);
+    }
+  };
+
+  const saveDraft = async () => {
+    if (!runValidation(false)) return;
     const stamp = new Date().toISOString();
     if (session.kind === 'invoice' && invoiceDraft) {
       await saveInvoice({ ...invoiceDraft, updatedAt: stamp });
@@ -201,10 +237,8 @@ export default function DocumentStudio({ session, onClose }: Props) {
   };
 
   const generate = async () => {
-    if (!client) {
-      setToast('Select a client first');
-      return;
-    }
+    if (!runValidation(true)) return;
+    if (!client) return;
     setBusy(true);
     try {
       if (session.kind === 'invoice' && invoiceDraft) {
@@ -305,16 +339,37 @@ export default function DocumentStudio({ session, onClose }: Props) {
             </button>
             {!savedPath && (
               <>
-                <button className="btn" onClick={saveDraft} disabled={busy || !client}>
+                <button className="btn" onClick={saveDraft} disabled={busy}>
                   Save draft
                 </button>
-                <button className="btn btn-primary" onClick={generate} disabled={busy || !client}>
+                <button className="btn btn-primary" onClick={generate} disabled={busy}>
                   {busy ? 'Generating…' : 'Generate PDF'}
                 </button>
               </>
             )}
           </div>
         </div>
+
+        {validationErrors.length > 0 && !savedPath && (
+          <div className="studio-validation-banner" role="alert">
+            <strong>Fix these before generating:</strong>
+            <ul>
+              {validationErrors.map((msg) => (
+                <li key={msg}>{msg}</li>
+              ))}
+            </ul>
+            {validationErrors.some((m) => m.includes('client')) && (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                style={{ marginTop: 10 }}
+                onClick={() => setClientModalOpen(true)}
+              >
+                Add client
+              </button>
+            )}
+          </div>
+        )}
 
         {savedPath && (
           <div className="share-bar">
@@ -384,17 +439,35 @@ export default function DocumentStudio({ session, onClose }: Props) {
                   </div>
                   <div className="field">
                     <label>Client</label>
-                    <select
-                      value={invoiceDraft.clientId}
-                      onChange={(e) => selectInvoiceClient(e.target.value)}
-                    >
-                      <option value="">Select client…</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="client-field-row">
+                      <select
+                        className={!client ? 'input-invalid' : undefined}
+                        value={invoiceDraft.clientId}
+                        onChange={(e) => {
+                          selectInvoiceClient(e.target.value);
+                          setValidationErrors([]);
+                        }}
+                      >
+                        <option value="">Select client…</option>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setClientModalOpen(true)}
+                      >
+                        + New
+                      </button>
+                    </div>
+                    {!client && (
+                      <p className="field-hint field-hint-error">
+                        A client is required to generate this invoice.
+                      </p>
+                    )}
                   </div>
                   <div className="field">
                     <label>Issue date</label>
@@ -525,17 +598,35 @@ export default function DocumentStudio({ session, onClose }: Props) {
                   </div>
                   <div className="field">
                     <label>Client</label>
-                    <select
-                      value={offerDraft.clientId}
-                      onChange={(e) => selectOfferClient(e.target.value)}
-                    >
-                      <option value="">Select client…</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="client-field-row">
+                      <select
+                        className={!client ? 'input-invalid' : undefined}
+                        value={offerDraft.clientId}
+                        onChange={(e) => {
+                          selectOfferClient(e.target.value);
+                          setValidationErrors([]);
+                        }}
+                      >
+                        <option value="">Select client…</option>
+                        {clients.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setClientModalOpen(true)}
+                      >
+                        + New
+                      </button>
+                    </div>
+                    {!client && (
+                      <p className="field-hint field-hint-error">
+                        A client is required to generate this offer.
+                      </p>
+                    )}
                   </div>
                   <div className="field">
                     <label>Issue date</label>
@@ -651,6 +742,13 @@ export default function DocumentStudio({ session, onClose }: Props) {
           </section>
         </div>
       </div>
+
+      {clientModalOpen && (
+        <ClientQuickAddModal
+          onClose={() => setClientModalOpen(false)}
+          onSaved={onClientSaved}
+        />
+      )}
     </div>
   );
 }

@@ -9,7 +9,7 @@ interface AppState extends AppData {
   setToast: (msg: string | null) => void;
   refresh: () => Promise<void>;
   saveCompany: (company: CompanySettings) => Promise<void>;
-  saveClient: (client: Client) => Promise<void>;
+  saveClient: (client: Client) => Promise<Client>;
   deleteClient: (id: string) => Promise<void>;
   saveInvoice: (invoice: Invoice) => Promise<void>;
   deleteInvoice: (id: string) => Promise<void>;
@@ -92,6 +92,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     else clients.push(saved);
     set({ clients });
     get().setToast('Client saved');
+    return saved;
   },
 
   deleteClient: async (id) => {
