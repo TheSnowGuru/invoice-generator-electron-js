@@ -10,13 +10,16 @@ import {
   applyVatRateToItems,
   calcTotals,
   formatDateUk,
-  formatGbp,
+  formatMoney,
   isSameCountry,
   newId,
   resolveVatRate,
   todayIso,
 } from '../types';
 import { duplicateOffer, newOfferDraft } from '../lib/documents';
+import { PageTabs } from '../components/PageTabs';
+
+type OfferListTab = 'offers' | 'drafts';
 
 export default function OffersPage() {
   const offers = useAppStore((s) => s.offers);
@@ -29,6 +32,7 @@ export default function OffersPage() {
 
   const [editing, setEditing] = useState<Offer | null>(null);
   const [studio, setStudio] = useState<StudioSession | null>(null);
+  const [tab, setTab] = useState<OfferListTab>('offers');
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
 
@@ -54,7 +58,18 @@ export default function OffersPage() {
     });
   };
 
-  const sorted = [...offers].sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+  const draftCount = useMemo(
+    () => offers.filter((o) => o.status === 'draft').length,
+    [offers]
+  );
+  const activeCount = offers.length - draftCount;
+
+  const filtered = useMemo(() => {
+    const list = offers.filter((o) =>
+      tab === 'drafts' ? o.status === 'draft' : o.status !== 'draft'
+    );
+    return list.sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+  }, [offers, tab]);
 
   const openNew = () => {
     setStudio({ kind: 'offer', offer: newOfferDraft(company), style: 'pricing' });
@@ -72,6 +87,13 @@ export default function OffersPage() {
 
   const openStudio = (offer: Offer, style: OfferDocStyle) => {
     setStudio({ kind: 'offer', offer, style });
+  };
+
+  const duplicateRow = async (offer: Offer) => {
+    const copy = duplicateOffer(offer, company);
+    await saveOffer(copy);
+    setTab('drafts');
+    setToast(`Duplicated as ${copy.number}`);
   };
 
   const convertToInvoice = async (offer: Offer) => {
@@ -103,91 +125,113 @@ export default function OffersPage() {
     <div>
       <div className="panel">
         <div className="panel-header">
-          <h3>Quotations & offers</h3>
+          <PageTabs
+            aria-label="Offer lists"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'offers', label: 'Offers', count: activeCount },
+              { id: 'drafts', label: 'Drafts', count: draftCount },
+            ]}
+          />
           <button className="btn btn-primary" onClick={openNew}>
             New offer
           </button>
         </div>
 
-        {sorted.length === 0 ? (
-          <div className="empty">No offers yet — create a polished pricing offer PDF</div>
+        {filtered.length === 0 ? (
+          <div className="empty">
+            {tab === 'drafts'
+              ? 'No draft offers — create one or duplicate an existing offer'
+              : 'No sent offers yet — mark a draft as sent or create a new offer'}
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr>
-                  <th>Number</th>
+                  <th>Offer</th>
                   <th>Client</th>
                   <th>Issued</th>
-                  <th>Valid until</th>
-                  <th>Total</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  {tab === 'offers' ? <th>Valid until</th> : null}
+                  <th className="num">Amount</th>
+                  {tab === 'offers' ? <th>Status</th> : null}
+                  <th className="actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((offer) => {
+                {filtered.map((offer) => {
                   const { total } = calcTotals(offer.items);
                   return (
                     <tr key={offer.id}>
-                      <td>{offer.number}</td>
+                      <td>
+                        <strong>{offer.number}</strong>
+                      </td>
                       <td>{clientMap.get(offer.clientId)?.name ?? '—'}</td>
                       <td>{formatDateUk(offer.issueDate)}</td>
-                      <td>{formatDateUk(offer.validUntil)}</td>
-                      <td>{formatGbp(total)}</td>
-                      <td>
-                        <span className={`badge badge-${offer.status}`}>{offer.status}</span>
-                      </td>
-                      <td>
-                        <ActionMenu
-                          items={[
-                            {
-                              id: 'edit',
-                              label: 'Edit offer',
-                              onClick: () => setEditing(offer),
-                            },
-                            {
-                              id: 'duplicate',
-                              label: 'Duplicate',
-                              hint: 'Copy as a new draft',
-                              onClick: () =>
-                                setStudio({
-                                  kind: 'offer',
-                                  offer: duplicateOffer(offer, company),
-                                  style: 'pricing',
-                                }),
-                            },
-                            {
-                              id: 'pricing',
-                              label: 'Generate pricing offer',
-                              hint: 'Premium proposal PDF',
-                              separatorBefore: true,
-                              onClick: () => openStudio(offer, 'pricing'),
-                            },
-                            {
-                              id: 'quotation',
-                              label: 'Generate quotation',
-                              hint: 'Classic quotation PDF',
-                              onClick: () => openStudio(offer, 'quotation'),
-                            },
-                            {
-                              id: 'convert',
-                              label: 'Convert to invoice',
-                              hint: 'Create draft tax invoice',
-                              separatorBefore: true,
-                              onClick: () => convertToInvoice(offer),
-                            },
-                            {
-                              id: 'delete',
-                              label: 'Delete',
-                              danger: true,
-                              separatorBefore: true,
-                              onClick: () => {
-                                if (confirm(`Delete ${offer.number}?`)) deleteOffer(offer.id);
+                      {tab === 'offers' ? <td>{formatDateUk(offer.validUntil)}</td> : null}
+                      <td className="num">{formatMoney(total, offer.currency)}</td>
+                      {tab === 'offers' ? (
+                        <td>
+                          <span className={`badge badge-${offer.status}`}>{offer.status}</span>
+                        </td>
+                      ) : null}
+                      <td className="actions">
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => void duplicateRow(offer)}
+                            title="Duplicate as new draft"
+                          >
+                            Duplicate
+                          </button>
+                          <ActionMenu
+                            items={[
+                              {
+                                id: 'edit',
+                                label: 'Edit',
+                                onClick: () => setEditing(offer),
                               },
-                            },
-                          ]}
-                        />
+                              ...(tab === 'offers'
+                                ? [
+                                    {
+                                      id: 'pricing',
+                                      label: 'Pricing offer PDF',
+                                      separatorBefore: true,
+                                      onClick: () => openStudio(offer, 'pricing'),
+                                    },
+                                    {
+                                      id: 'quotation',
+                                      label: 'Quotation PDF',
+                                      onClick: () => openStudio(offer, 'quotation'),
+                                    },
+                                    {
+                                      id: 'convert',
+                                      label: 'Convert to invoice',
+                                      separatorBefore: true,
+                                      onClick: () => convertToInvoice(offer),
+                                    },
+                                  ]
+                                : [
+                                    {
+                                      id: 'pricing',
+                                      label: 'Generate PDF',
+                                      onClick: () => openStudio(offer, 'pricing'),
+                                    },
+                                  ]),
+                              {
+                                id: 'delete',
+                                label: 'Delete',
+                                danger: true,
+                                separatorBefore: true,
+                                onClick: () => {
+                                  if (confirm(`Delete ${offer.number}?`)) deleteOffer(offer.id);
+                                },
+                              },
+                            ]}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );

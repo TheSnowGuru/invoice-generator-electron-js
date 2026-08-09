@@ -1442,11 +1442,8 @@ table.data tr:hover td {
   color: var(--text-dim);
 }
 
-/* Settings tabs */
-.settings-page {
-  max-width: 860px;
-}
-
+/* Page / settings tabs */
+.page-tabs,
 .settings-tabs {
   display: flex;
   gap: 6px;
@@ -1458,6 +1455,7 @@ table.data tr:hover td {
   width: fit-content;
 }
 
+.page-tab,
 .settings-tab {
   border: none;
   background: transparent;
@@ -1471,15 +1469,55 @@ table.data tr:hover td {
   transition: background 0.15s, color 0.15s;
 }
 
+.page-tab:hover,
 .settings-tab:hover {
   color: var(--text);
   background: var(--nav-hover);
 }
 
+.page-tab.active,
 .settings-tab.active {
   background: var(--bg-elevated);
   color: var(--text);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+}
+
+.page-tab-count {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--nav-hover);
+  color: var(--text-muted);
+}
+
+.page-tab.active .page-tab-count {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-page {
+  max-width: 860px;
+}
+
+.table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+table.data td.num,
+table.data th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.data td.actions {
+  width: 1%;
+  white-space: nowrap;
 }
 
 .radio-row {

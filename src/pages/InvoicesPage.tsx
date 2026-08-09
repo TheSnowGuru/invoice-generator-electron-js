@@ -9,7 +9,7 @@ import {
   applyVatRateToItems,
   calcTotals,
   formatDateUk,
-  formatGbp,
+  formatMoney,
   isSameCountry,
   newId,
   paidAmount,
@@ -17,6 +17,9 @@ import {
   todayIso,
 } from '../types';
 import { duplicateInvoice, newInvoiceDraft } from '../lib/documents';
+import { PageTabs } from '../components/PageTabs';
+
+type InvoiceListTab = 'invoices' | 'drafts';
 
 export default function InvoicesPage() {
   const invoices = useAppStore((s) => s.invoices);
@@ -38,7 +41,7 @@ export default function InvoicesPage() {
     reference: '',
     notes: '',
   });
-  const [filter, setFilter] = useState<'all' | InvoiceStatus>('all');
+  const [tab, setTab] = useState<InvoiceListTab>('invoices');
 
   const clientMap = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
 
@@ -64,9 +67,25 @@ export default function InvoicesPage() {
     });
   };
 
-  const filtered = invoices
-    .filter((i) => (filter === 'all' ? true : i.status === filter))
-    .sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+  const draftCount = useMemo(
+    () => invoices.filter((i) => i.status === 'draft').length,
+    [invoices]
+  );
+  const issuedCount = invoices.length - draftCount;
+
+  const filtered = useMemo(() => {
+    const list = invoices.filter((i) =>
+      tab === 'drafts' ? i.status === 'draft' : i.status !== 'draft'
+    );
+    return list.sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+  }, [invoices, tab]);
+
+  const duplicateRow = async (inv: Invoice) => {
+    const copy = duplicateInvoice(inv, company);
+    await saveInvoice(copy);
+    setTab('drafts');
+    setToast(`Duplicated as ${copy.number}`);
+  };
 
   const openNew = () => {
     setStudio({ kind: 'invoice', invoice: newInvoiceDraft(company), docKind: 'invoice' });
@@ -126,123 +145,133 @@ export default function InvoicesPage() {
     <div>
       <div className="panel">
         <div className="panel-header">
-          <div className="stack-sm">
-            <select
-              value={filter}
-              onChange={(e) => setFilter(e.target.value as typeof filter)}
-              style={{
-                background: 'var(--bg)',
-                border: '1.5px solid var(--input-border, var(--border-strong))',
-                borderRadius: 8,
-                padding: '6px 10px',
-              }}
-            >
-              <option value="all">All statuses</option>
-              <option value="draft">Draft</option>
-              <option value="sent">Sent</option>
-              <option value="partial">Partial</option>
-              <option value="paid">Paid</option>
-              <option value="overdue">Overdue</option>
-            </select>
-          </div>
+          <PageTabs
+            aria-label="Invoice lists"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'invoices', label: 'Invoices', count: issuedCount },
+              { id: 'drafts', label: 'Drafts', count: draftCount },
+            ]}
+          />
           <button className="btn btn-primary" onClick={openNew}>
             New invoice
           </button>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="empty">No invoices yet — create your first one</div>
+          <div className="empty">
+            {tab === 'drafts'
+              ? 'No draft invoices — save a new invoice as draft or duplicate an existing one'
+              : 'No issued invoices yet — send or record payment on a draft'}
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="data">
               <thead>
                 <tr>
-                  <th>Number</th>
+                  <th>Invoice</th>
                   <th>Client</th>
-                  <th>Issue</th>
-                  <th>Due</th>
-                  <th>Total</th>
-                  <th>Paid</th>
-                  <th>Status</th>
-                  <th>Actions</th>
+                  <th>Issued</th>
+                  {tab === 'invoices' ? <th>Due</th> : null}
+                  <th className="num">Amount</th>
+                  {tab === 'invoices' ? (
+                    <>
+                      <th className="num">Paid</th>
+                      <th>Status</th>
+                    </>
+                  ) : null}
+                  <th className="actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((inv) => {
                   const { total } = calcTotals(inv.items);
                   const paid = paidAmount(inv.id, payments);
+                  const clientName = clientMap.get(inv.clientId)?.name ?? '—';
                   return (
                     <tr key={inv.id}>
-                      <td>{inv.number}</td>
-                      <td>{clientMap.get(inv.clientId)?.name ?? '—'}</td>
-                      <td>{formatDateUk(inv.issueDate)}</td>
-                      <td>{formatDateUk(inv.dueDate)}</td>
-                      <td>{formatGbp(total)}</td>
-                      <td>{formatGbp(paid)}</td>
                       <td>
-                        <span className={`badge badge-${inv.status}`}>{inv.status}</span>
+                        <strong>{inv.number}</strong>
                       </td>
-                      <td>
-                        <ActionMenu
-                          items={[
-                            {
-                              id: 'edit',
-                              label: 'Edit invoice',
-                              onClick: () => setEditing(inv),
-                            },
-                            {
-                              id: 'duplicate',
-                              label: 'Duplicate',
-                              hint: 'Copy as a new draft',
-                              onClick: () =>
-                                setStudio({
-                                  kind: 'invoice',
-                                  invoice: duplicateInvoice(inv, company),
-                                  docKind: 'invoice',
-                                }),
-                            },
-                            {
-                              id: 'tax',
-                              label: 'Generate tax invoice',
-                              hint: 'VAT tax invoice PDF',
-                              separatorBefore: true,
-                              onClick: () => openStudio(inv, 'invoice'),
-                            },
-                            {
-                              id: 'proforma',
-                              label: 'Generate proforma',
-                              hint: 'Not a tax invoice',
-                              onClick: () => openStudio(inv, 'proforma'),
-                            },
-                            {
-                              id: 'receipt',
-                              label: 'Generate receipt',
-                              hint: 'Payment acknowledgement',
-                              onClick: () => openStudio(inv, 'receipt'),
-                            },
-                            {
-                              id: 'reminder',
-                              label: 'Generate payment reminder',
-                              hint: 'Outstanding balance notice',
-                              onClick: () => openStudio(inv, 'reminder'),
-                            },
-                            {
-                              id: 'pay',
-                              label: 'Record payment',
-                              separatorBefore: true,
-                              onClick: () => openPay(inv),
-                            },
-                            {
-                              id: 'delete',
-                              label: 'Delete',
-                              danger: true,
-                              separatorBefore: true,
-                              onClick: () => {
-                                if (confirm(`Delete ${inv.number}?`)) deleteInvoice(inv.id);
+                      <td>{clientName}</td>
+                      <td>{formatDateUk(inv.issueDate)}</td>
+                      {tab === 'invoices' ? <td>{formatDateUk(inv.dueDate)}</td> : null}
+                      <td className="num">{formatMoney(total, inv.currency)}</td>
+                      {tab === 'invoices' ? (
+                        <>
+                          <td className="num">{formatMoney(paid, inv.currency)}</td>
+                          <td>
+                            <span className={`badge badge-${inv.status}`}>{inv.status}</span>
+                          </td>
+                        </>
+                      ) : null}
+                      <td className="actions">
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => void duplicateRow(inv)}
+                            title="Duplicate as new draft"
+                          >
+                            Duplicate
+                          </button>
+                          <ActionMenu
+                            items={[
+                              {
+                                id: 'edit',
+                                label: 'Edit',
+                                onClick: () => setEditing(inv),
                               },
-                            },
-                          ]}
-                        />
+                              ...(tab === 'invoices'
+                                ? [
+                                    {
+                                      id: 'tax',
+                                      label: 'Generate tax invoice',
+                                      separatorBefore: true,
+                                      onClick: () => openStudio(inv, 'invoice'),
+                                    },
+                                    {
+                                      id: 'proforma',
+                                      label: 'Generate proforma',
+                                      onClick: () => openStudio(inv, 'proforma'),
+                                    },
+                                    {
+                                      id: 'receipt',
+                                      label: 'Generate receipt',
+                                      onClick: () => openStudio(inv, 'receipt'),
+                                    },
+                                    {
+                                      id: 'reminder',
+                                      label: 'Payment reminder',
+                                      onClick: () => openStudio(inv, 'reminder'),
+                                    },
+                                    {
+                                      id: 'pay',
+                                      label: 'Record payment',
+                                      separatorBefore: true,
+                                      onClick: () => openPay(inv),
+                                    },
+                                  ]
+                                : [
+                                    {
+                                      id: 'studio',
+                                      label: 'Generate PDF',
+                                      onClick: () => openStudio(inv, 'invoice'),
+                                    },
+                                  ]),
+                              {
+                                id: 'delete',
+                                label: 'Delete',
+                                danger: true,
+                                separatorBefore: true,
+                                onClick: () => {
+                                  if (confirm(`Delete ${inv.number}?`)) deleteInvoice(inv.id);
+                                },
+                              },
+                            ]}
+                          />
+                        </div>
                       </td>
                     </tr>
                   );
