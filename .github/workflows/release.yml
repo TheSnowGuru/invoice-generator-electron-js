@@ -38,6 +38,7 @@ jobs:
           name: macos
           path: release/*.dmg
           if-no-files-found: error
+          retention-days: 3
 
   build-win:
     runs-on: windows-latest
@@ -66,6 +67,7 @@ jobs:
           name: windows
           path: release/*.exe
           if-no-files-found: error
+          retention-days: 3
 
   build-pwa:
     runs-on: ubuntu-latest
@@ -99,6 +101,7 @@ jobs:
           name: pwa
           path: MyFinance-*-pwa-web.zip
           if-no-files-found: error
+          retention-days: 3
 
   build-ios:
     runs-on: macos-latest
@@ -143,6 +146,7 @@ jobs:
           name: ios
           path: MyFinance-*-ios-unsigned.zip
           if-no-files-found: error
+          retention-days: 3
 
   release:
     needs: [build-mac, build-win, build-pwa, build-ios]
