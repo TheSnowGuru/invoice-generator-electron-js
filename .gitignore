@@ -10,3 +10,4 @@ release
 .vite
 .vercel
 .env*.local
+graphify-out/
